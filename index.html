@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>지구촌 갈등 지도 프로젝트 (한국어판)</title>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f0f4f8;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: #34495e;
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 100;
+            position: relative;
+        }
+
+        .header-title h1 { margin: 0; font-size: 1.4rem; font-weight: 700; }
+        .header-title p { margin: 5px 0 0; font-size: 0.9rem; color: #ecf0f1; opacity: 0.8; }
+        
+        .legend {
+            display: flex;
+            gap: 10px;
+            font-size: 0.85rem;
+            background: rgba(255,255,255,0.1);
+            padding: 8px;
+            border-radius: 5px;
+        }
+        .legend-item { display: flex; align-items: center; gap: 5px; color: white; }
+        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+        #map {
+            height: calc(100vh - 70px);
+            width: 100%;
+            background-color: #e5e9ed; /* 구글 지도 배경색과 매칭 */
+        }
+
+        /* 모달 스타일 */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.6);
+            backdrop-filter: blur(2px);
+            animation: fadeIn 0.3s;
+        }
+
+        .modal-content {
+            background-color: #fff;
+            margin: 5% auto;
+            width: 90%;
+            max-width: 750px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            max-height: 90vh;
+        }
+
+        .modal-header {
+            background-color: #2c3e50;
+            color: white;
+            padding: 20px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .modal-title-group { display: flex; flex-direction: column; gap: 8px; }
+        .modal-title-group h2 { margin: 0; font-size: 1.6rem; }
+        
+        .category-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            color: white;
+            width: fit-content;
+        }
+
+        .close-btn {
+            color: white;
+            font-size: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            line-height: 0.8;
+            transition: color 0.2s;
+        }
+        .close-btn:hover { color: #e74c3c; }
+
+        .modal-body {
+            padding: 25px;
+            overflow-y: auto;
+            line-height: 1.7;
+            font-size: 1rem;
+        }
+
+        .info-box {
+            margin-bottom: 20px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+        }
+        .info-box:last-child { border-bottom: none; }
+
+        .info-label {
+            display: block;
+            font-weight: 700;
+            color: #2c3e50;
+            margin-bottom: 5px;
+            font-size: 1.05rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .btn-link {
+            display: inline-block;
+            background-color: #4285F4; /* 구글 블루 */
+            color: white;
+            text-decoration: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            font-weight: bold;
+            transition: background 0.2s;
+            margin-top: 10px;
+            text-align: center;
+        }
+        .btn-link:hover { background-color: #3367d6; }
+
+        .custom-marker {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid white;
+            box-shadow: 0 0 5px rgba(0,0,0,0.5);
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .custom-marker:hover { transform: scale(1.3); z-index: 1000 !important; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-title">
+        <h1>🌏 지구촌 갈등 지도</h1>
+        <p>세계 지도 위에서 30여 개의 갈등 사례를 클릭하여 조사해보세요.</p>
+    </div>
+    <div class="legend">
+        <div class="legend-item"><span class="dot" style="background:#e74c3c;"></span>분쟁/전쟁</div>
+        <div class="legend-item"><span class="dot" style="background:#f39c12;"></span>영토/주권</div>
+        <div class="legend-item"><span class="dot" style="background:#9b59b6;"></span>민족/종교</div>
+        <div class="legend-item"><span class="dot" style="background:#2ecc71;"></span>자원/환경</div>
+        <div class="legend-item"><span class="dot" style="background:#34495e;"></span>인권/정치</div>
+    </div>
+</header>
+
+<div id="map"></div>
+
+<div id="infoModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title-group">
+                <span id="modalCategory" class="category-badge">카테고리</span>
+                <h2 id="modalTitle">갈등 제목</h2>
+            </div>
+            <span class="close-btn" onclick="closeModal()">&times;</span>
+        </div>
+        <div class="modal-body">
+            <div class="info-box">
+                <span class="info-label">📍 관련 국가/지역</span>
+                <p id="modalCountries"></p>
+            </div>
+            <div class="info-box">
+                <span class="info-label">❓ 원인 및 배경</span>
+                <p id="modalCauses"></p>
+            </div>
+            <div class="info-box">
+                <span class="info-label">🔥 현재 상황</span>
+                <p id="modalStatus"></p>
+            </div>
+            <div class="info-box">
+                <span class="info-label">🕊️ 해결 노력 및 과제</span>
+                <p id="modalEfforts"></p>
+            </div>
+            <div class="info-box">
+                <span class="info-label">📰 추가 조사</span>
+                <p>더 자세한 내용을 확인하려면 아래 버튼을 클릭하세요.</p>
+                <a id="modalLink" href="#" target="_blank" class="btn-link">🔍 관련 기사/자료 검색 (Google)</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // 1. 지도 생성 (초기 위치)
+    var map = L.map('map', {
+        center: [25, 0],
+        zoom: 2,
+        minZoom: 2,
+        maxBounds: [[-90, -180], [90, 180]]
+    });
+
+    // 2. [변경됨] 구글 지도 타일 사용 (한국어 강제 설정: hl=ko)
+    // mt0.google.com을 사용하여 별도의 API 키 없이 한국어 라벨 지도를 불러옵니다.
+    L.tileLayer('https://mt0.google.com/vt/lyrs=m&hl=ko&x={x}&y={y}&z={z}', {
+        attribution: '&copy; Google Maps',
+        maxZoom: 20
+    }).addTo(map);
+
+    // 3. 카테고리별 색상 정의
+    const colors = {
+        "전쟁/무력충돌": "#e74c3c", 
+        "영토/주권": "#f39c12", 
+        "민족/종교": "#9b59b6", 
+        "자원/환경": "#2ecc71", 
+        "인권/정치": "#34495e"
+    };
+
+    // 4. 30개 갈등 데이터 리스트 (기존 유지)
+    const conflicts = [
+        {
+            title: "러시아-우크라이나 전쟁",
+            lat: 49.0, lng: 31.0,
+            category: "전쟁/무력충돌",
+            countries: "러시아, 우크라이나",
+            causes: "NATO의 동진 정책, 러시아의 안보 불안, 우크라이나 내 영토 및 민족 갈등.",
+            status: "2022년 침공 이후 장기 소모전 진행 중. 도시 파괴 및 수백만 난민 발생.",
+            efforts: "국제사회의 경제 제재 및 우크라이나 지원, 평화 회담 시도(난항)."
+        },
+        {
+            title: "이스라엘-하마스(가자지구) 전쟁",
+            lat: 31.5, lng: 34.4,
+            category: "전쟁/무력충돌",
+            countries: "이스라엘, 팔레스타인(하마스)",
+            causes: "오랜 영토 분쟁, 종교적 성지 갈등, 가자지구 봉쇄 및 하마스의 기습 공격.",
+            status: "가자지구 내 대규모 지상전 및 공습. 심각한 민간인 사상자 및 인도주의적 위기.",
+            efforts: "미국, 카타르, 이집트 등의 휴전 중재 및 인질 석방 협상 진행."
+        },
+        {
+            title: "남중국해 영유권 분쟁",
+            lat: 12.0, lng: 113.0,
+            category: "영토/주권",
+            countries: "중국, 베트남, 필리핀, 말레이시아 등",
+            causes: "해양 자원(석유, 가스) 확보 및 전략적 해상 교통로 통제권 다툼.",
+            status: "중국의 인공섬 건설 및 군사화, 필리핀 선박과의 물대포 충돌 등 긴장 고조.",
+            efforts: "국제상설중재재판소 판결(중국 패소이나 불인정), ASEAN 행동강령(COC) 논의."
+        },
+        {
+            title: "수단 내전",
+            lat: 15.5, lng: 32.5,
+            category: "인권/정치",
+            countries: "수단 (정부군 vs 신속지원군)",
+            causes: "군부 독재 이후 권력 이양 과정에서의 군벌 간 주도권 다툼.",
+            status: "수도 하르툼 시가전 및 다르푸르 학살. 대규모 난민 발생.",
+            efforts: "사우디, 미국의 중재 회담. 국제사회의 식량 및 의료 지원."
+        },
+        {
+            title: "카슈미르 분쟁",
+            lat: 34.0, lng: 76.0,
+            category: "영토/주권",
+            countries: "인도, 파키스탄, 중국",
+            causes: "독립 당시 종교적 이유(힌두교vs이슬람교)로 인한 귀속 문제.",
+            status: "핵 보유국 간의 국경 대치. 테러 및 국지적 교전 지속.",
+            efforts: "UN 정전 감시단, 양국 간 간헐적 대화 시도."
+        },
+        {
+            title: "대만 양안 갈등",
+            lat: 23.5, lng: 121.0,
+            category: "영토/주권",
+            countries: "중국, 대만",
+            causes: "중국의 '하나의 중국' 원칙 vs 대만의 독립 의지 및 민주주의 수호.",
+            status: "중국의 대만 포위 군사 훈련 및 영공 침범 빈번. 미국의 대만 지원.",
+            efforts: "현상 유지를 위한 외교적 노력 및 경제적 상호 의존."
+        },
+        {
+            title: "쿠르드족 독립 분쟁",
+            lat: 37.0, lng: 43.0,
+            category: "민족/종교",
+            countries: "튀르키예, 시리아, 이라크, 이란",
+            causes: "독자적인 국가가 없는 쿠르드족의 독립 요구와 거주국들의 탄압.",
+            status: "튀르키예의 쿠르드 반군 공습, 시리아 내 쿠르드 자치구 불안정.",
+            efforts: "일부 지역(이라크)에서의 자치권 획득, 서방의 IS 격퇴전 협력."
+        },
+        {
+            title: "로힝야족 탄압 사태",
+            lat: 20.0, lng: 93.0,
+            category: "인권/정치",
+            countries: "미얀마, 방글라데시",
+            causes: "미얀마 불교 사회의 무슬림 소수민족(로힝야)에 대한 시민권 부정 및 탄압.",
+            status: "대규모 난민이 방글라데시 콕스바자르 난민촌에 밀집. 열악한 인권 상황.",
+            efforts: "국제사법재판소(ICJ) 제소, UN 인권위원회의 조사 및 지원."
+        },
+        {
+            title: "예멘 내전",
+            lat: 15.0, lng: 48.0,
+            category: "전쟁/무력충돌",
+            countries: "예멘 (후티 반군 vs 정부군)",
+            causes: "종파 갈등(시아파 vs 수니파) 및 이란-사우디의 대리전 양상.",
+            status: "후티 반군의 홍해 선박 공격으로 국제적 확산 조짐. 기근과 전염병.",
+            efforts: "UN 주도 휴전 협상, 국제 구호 단체의 활동."
+        },
+        {
+            title: "아마존 열대우림 파괴",
+            lat: -3.4, lng: -62.2,
+            category: "자원/환경",
+            countries: "브라질 및 남미 국가들",
+            causes: "농지 및 목초지 확보를 위한 불법 벌채, 방화, 광산 개발.",
+            status: "지구의 허파 기능 상실 위기, 원주민 삶의 터전 파괴.",
+            efforts: "브라질 정부의 단속 강화, 국제 환경 기금 조성, 불법 목재 수입 금지."
+        },
+        {
+            title: "나일강 댐 갈등 (GERD)",
+            lat: 11.2, lng: 35.1,
+            category: "자원/환경",
+            countries: "에티오피아, 이집트, 수단",
+            causes: "에티오피아의 르네상스 댐 건설에 따른 하류 국가(이집트)의 물 부족 우려.",
+            status: "댐 담수가 시작되면서 국가 간 외교적 마찰 및 군사적 긴장.",
+            efforts: "아프리카연합(AU) 중재 하에 수자원 배분 협상 진행 중."
+        },
+        {
+            title: "센카쿠(댜오위다오) 열도 분쟁",
+            lat: 25.7, lng: 123.5,
+            category: "영토/주권",
+            countries: "일본, 중국",
+            causes: "동중국해의 영유권 주장 및 해저 자원, 어업권 확보.",
+            status: "양국 해경선의 대치 상시화, 영해 침범 논란.",
+            efforts: "우발적 충돌 방지를 위한 해상 연락 메커니즘 구축."
+        },
+        {
+            title: "북극해 자원/항로 경쟁",
+            lat: 80.0, lng: 0.0,
+            category: "자원/환경",
+            countries: "러시아, 미국, 캐나다, 북유럽 국가들",
+            causes: "지구온난화로 빙하가 녹으며 드러난 자원과 북극 항로 선점 경쟁.",
+            status: "러시아의 군사 기지 강화 및 각국의 쇄빙선 확보 경쟁.",
+            efforts: "북극이사회(Arctic Council)를 통한 평화적 개발 및 환경 보호 논의."
+        },
+        {
+            title: "시리아 내전",
+            lat: 35.0, lng: 38.0,
+            category: "전쟁/무력충돌",
+            countries: "시리아",
+            causes: "독재 정권 퇴진 요구 시위 무력 진압, IS 등 테러 집단 개입.",
+            status: "정부군의 승기로 굳어지나 경제 파탄 및 북부 지역 불안정.",
+            efforts: "아랍연맹 복귀 등 주변국과의 관계 정상화 시도."
+        },
+        {
+            title: "아프가니스탄 (탈레반 집권)",
+            lat: 33.0, lng: 65.0,
+            category: "인권/정치",
+            countries: "아프가니스탄",
+            causes: "미군 철수 후 탈레반의 재집권 및 엄격한 이슬람 통치.",
+            status: "여성 인권 탄압 심각, 경제 붕괴 및 식량난.",
+            efforts: "국제사회의 인도적 지원 vs 탈레반 정부 승인 문제 딜레마."
+        },
+        {
+            title: "베네수엘라 정치/경제 위기",
+            lat: 8.0, lng: -66.0,
+            category: "인권/정치",
+            countries: "베네수엘라",
+            causes: "석유 의존 경제 붕괴, 부정 선거 논란, 독재 정권 유지.",
+            status: "초인플레이션, 생필품 부족, 수백만 명이 주변국으로 탈출.",
+            efforts: "미국의 경제 제재 완화 조건 협상, 주변국의 난민 수용."
+        },
+        {
+            title: "나고르노-카라바흐 분쟁",
+            lat: 39.8, lng: 46.7,
+            category: "민족/종교",
+            countries: "아제르바이잔, 아르메니아",
+            causes: "아제르바이잔 영토 내 아르메니아인 거주지의 귀속 문제.",
+            status: "아제르바이잔의 무력 점령으로 아르메니아계 주민 대다수 탈출(인종 청소 논란).",
+            efforts: "평화 협정 체결 및 국경 획정 논의."
+        },
+        {
+            title: "이란 핵 개발 및 내부 시위",
+            lat: 32.0, lng: 53.0,
+            category: "인권/정치",
+            countries: "이란, 미국, 이스라엘",
+            causes: "핵무기 개발 의혹과 히잡 시위 등 인권 탄압 문제.",
+            status: "서방의 경제 제재 지속, 이스라엘과의 그림자 전쟁 격화.",
+            efforts: "핵합의(JCPOA) 복원 시도 중단 상태, 국제 인권 단체의 연대."
+        },
+        {
+            title: "콩고민주공화국(DRC) 동부 분쟁",
+            lat: -2.5, lng: 28.0,
+            category: "자원/환경",
+            countries: "콩고민주공화국, 르완다",
+            causes: "희귀 광물(코발트, 콜탄) 이권 다툼 및 반군(M23) 활동.",
+            status: "무장 단체의 민간인 학살 및 성폭력 만연.",
+            efforts: "UN 평화유지군 주둔, 동아프리카 공동체(EAC)군 파견."
+        },
+        {
+            title: "멕시코 마약 카르텔 전쟁",
+            lat: 23.0, lng: -102.0,
+            category: "인권/정치",
+            countries: "멕시코",
+            causes: "미국으로의 마약 밀매 이권 및 카르텔 간의 세력 다툼.",
+            status: "정부의 통제력 상실 지역 존재, 높은 살인율과 치안 부재.",
+            efforts: "미국과의 마약 수사 공조, 군대 투입을 통한 소탕 작전."
+        },
+        {
+            title: "사헬 지대 테러 및 쿠데타",
+            lat: 17.0, lng: -0.0,
+            category: "인권/정치",
+            countries: "말리, 부르키나파소, 니제르",
+            causes: "빈곤, 기후 변화, 이슬람 무장 단체의 확산, 군부 쿠데타 연쇄 발생.",
+            status: "프랑스군 철수 후 러시아 바그너 그룹 개입, 정세 극도로 불안.",
+            efforts: "서아프리카경제공동체(ECOWAS)의 제재 및 중재."
+        },
+        {
+            title: "아이티 갱단 폭동",
+            lat: 19.0, lng: -72.4,
+            category: "인권/정치",
+            countries: "아이티",
+            causes: "대통령 암살 후 정부 부재, 갱단의 수도 장악.",
+            status: "국가 기능 마비, 무법 천지, 콜레라 창궐.",
+            efforts: "UN 승인 하에 케냐 등 다국적 경찰력 파견 논의."
+        },
+        {
+            title: "서사하라 영토 분쟁",
+            lat: 24.0, lng: -13.0,
+            category: "영토/주권",
+            countries: "모로코, 폴리사리오 전선",
+            causes: "스페인 철수 후 모로코의 합병 vs 원주민의 독립 요구.",
+            status: "모로코가 장벽을 세워 통제 중, 간헐적 무력 충돌.",
+            efforts: "UN 주관 주민투표가 수십 년째 지연 중."
+        },
+        {
+            title: "코소보-세르비아 갈등",
+            lat: 42.6, lng: 20.9,
+            category: "민족/종교",
+            countries: "코소보, 세르비아",
+            causes: "코소보의 독립 선언(알바니아계)을 세르비아가 불인정.",
+            status: "북부 코소보 세르비아계 주민 지역에서 충돌 빈번.",
+            efforts: "EU 중재 하에 관계 정상화 회담 진행."
+        },
+        {
+            title: "키프로스(사이프러스) 분단",
+            lat: 35.1, lng: 33.4,
+            category: "민족/종교",
+            countries: "키프로스(그리스계), 북키프로스(튀르키예계)",
+            causes: "민족 갈등으로 인한 남북 분단.",
+            status: "UN 완충 지대를 사이에 두고 장기 분단 상태.",
+            efforts: "UN 주도 통일 협상 시도하나 교착 상태."
+        },
+        {
+            title: "쿠릴 열도 분쟁",
+            lat: 45.0, lng: 147.0,
+            category: "영토/주권",
+            countries: "러시아, 일본",
+            causes: "2차 대전 이후 러시아가 실효 지배 중인 섬에 대한 일본의 반환 요구.",
+            status: "러시아의 군사 시설 강화로 일본 접근 차단.",
+            efforts: "평화 조약 체결 협상 중단 (러-우 전쟁 여파)."
+        },
+        {
+            title: "소말리아 해적 및 내전",
+            lat: 5.0, lng: 46.0,
+            category: "전쟁/무력충돌",
+            countries: "소말리아",
+            causes: "중앙 정부의 붕괴, 알샤바브 테러 단체 활동, 어업권 박탈.",
+            status: "아덴만 해역의 해적 활동 재개 조짐, 테러 빈발.",
+            efforts: "청해부대 등 다국적 해군의 호송 작전, 아프리카연합군 지원."
+        },
+        {
+            title: "후쿠시마 오염수 방류 갈등",
+            lat: 37.4, lng: 141.0,
+            category: "자원/환경",
+            countries: "일본, 한국, 중국, 태평양 도서국",
+            causes: "원전 사고 오염수의 해양 방류에 대한 환경 안전성 논란.",
+            status: "일본의 방류 강행과 주변국의 수산물 수입 금지 등 갈등.",
+            efforts: "IAEA의 모니터링, 국가 간 과학적 검증 데이터 공유."
+        },
+        {
+            title: "독도 (대한민국 고유 영토)",
+            lat: 37.24, lng: 131.86,
+            category: "영토/주권",
+            countries: "대한민국, 일본(부당한 주장)",
+            causes: "역사적, 지리적, 국제법적으로 명백한 대한민국 영토에 대한 일본의 도발.",
+            status: "대한민국이 실효 지배 중이며 경비대 상주.",
+            efforts: "대한민국의 단호한 영토 수호 및 외교적 대응."
+        }
+    ];
+
+    // 5. 마커 생성 로직
+    conflicts.forEach(function(data) {
+        var color = colors[data.category] || "#333";
+        
+        var customIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: `<div class="custom-marker" style="background-color: ${color};"></div>`,
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+        });
+
+        var marker = L.marker([data.lat, data.lng], { icon: customIcon }).addTo(map);
+
+        marker.bindTooltip(data.title, {
+            permanent: false,
+            direction: 'top',
+            offset: [0, -10]
+        });
+
+        marker.on('click', function() {
+            openModal(data, color);
+        });
+    });
+
+    // 6. 모달 제어 함수
+    var modal = document.getElementById("infoModal");
+
+    function openModal(data, color) {
+        document.getElementById("modalTitle").innerText = data.title;
+        
+        var catBadge = document.getElementById("modalCategory");
+        catBadge.innerText = data.category;
+        catBadge.style.backgroundColor = color;
+
+        document.getElementById("modalCountries").innerText = data.countries;
+        document.getElementById("modalCauses").innerText = data.causes;
+        document.getElementById("modalStatus").innerText = data.status;
+        document.getElementById("modalEfforts").innerText = data.efforts;
+
+        var searchUrl = "https://www.google.com/search?q=" + encodeURIComponent(data.title + " 최근 뉴스 원인 해결방안");
+        document.getElementById("modalLink").href = searchUrl;
+
+        modal.style.display = "block";
+    }
+
+    function closeModal() {
+        modal.style.display = "none";
+    }
+
+    window.onclick = function(event) {
+        if (event.target == modal) {
+            closeModal();
+        }
+    }
+</script>
+
+</body>
+</html>
